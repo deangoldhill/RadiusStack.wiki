@@ -13,7 +13,8 @@ Welcome to the RadiusStack Wiki! This guide covers everything from deployment to
    - [Administrators & 2FA](#administrators--2fa)
    - [Certificates (EAP/SSL)](#certificates-eapssl)
    - [Database Backup & Restore](#database-backup--restore)
-   - [Live Logging & API Docs](#live-logging--api-docs)
+   - [Reporting and analyitcs](#Reporting-and-analyitcs)
+   - [API schema and tester](#API-schema-and-tester)
 
 ---
 

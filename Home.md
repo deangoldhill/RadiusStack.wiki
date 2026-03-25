@@ -4,8 +4,9 @@ Welcome to the RadiusStack Wiki! This guide covers everything from deployment to
 
 ## Table of Contents
 1. [Overview](#overview)
-2. [Installation & Deployment](#installation--deployment)
-3. [Features & Guides](#features--guides)
+2. [Architecture](#architecture)
+3. [Installation & Deployment](#installation--deployment)
+4. [Features & Guides](#features--guides)
    - [Managing Users & TOTP](#managing-users--totp)
    - [Profiles & Custom Attributes](#profiles--custom-attributes)
    - [Billing Plans](#billing-plans)
@@ -25,11 +26,20 @@ It supports EAP (PEAP + TTLS) with PAP, CHAP and MSCHAPV2 out of the box, suitab
 
 The system relies on Docker containers, ensuring clean isolation and high portability across any host machine. 
 
+## Architecture
+Instead of using custom container images, the platform is purposfully built using official container images and initialization is performed during deployment. The platfom conisits of 5 containers which are all deployed using a single docker compose script.
+Containers can be upgraded in-place by re-running the docker compose script.
+* **Radius Server:** The freeradius version 3.x server.
+* **Database Server:** MariaDB server. Used by the radius server and API server.
+* **PHPMyAdmin:** A web frontend for direct managment access to the backend database. Warning - access to this serivice should be restrried
+* **Node.js APi Server:** The backend API server
+* **WebUI:** The WebUI frontend. All the functions in the WebUI are API calls via the API server.
+
 ## Installation & Deployment
 
 ### Prerequisites
 * Docker and Docker Compose installed.
-* Ports `1812/udp` (Auth), `1813/udp` (Acct), and `80/443` (Web UI/API) available on your host.
+* Tested on Debain, Ubuntu, Centos and AlmaLinux. But should work on any OS because its all contained in Docker.
 
 ### Quick Start
 1. Clone the repository to your host machine:
@@ -37,7 +47,7 @@ The system relies on Docker containers, ensuring clean isolation and high portab
    git clone https://github.com/deangoldhill/RadiusStack.git
    cd RadiusStack
    ```
-2. Edit `container_config.env` to set your desired passwords and token key.
+2. Edit `container_config.env` to set your desired exposure ports, passwords and token key.
 3. Bring the stack online:
    ```bash
    docker compose --env-file container_config.env up -d --build

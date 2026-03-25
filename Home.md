@@ -34,43 +34,46 @@ The system relies on Docker containers, ensuring clean isolation and high portab
    git clone https://github.com/deangoldhill/RadiusStack.git
    cd RadiusStack
    ```
-2. Edit `container_config.env` to set your desired default Admin password and database credentials.
+2. Edit `container_config.env` to set your desired passwords and token key.
 3. Bring the stack online:
    ```bash
-   docker compose up -d --build
+   docker compose --env-file container_config.env up -d --build
    ```
 4. Access the Web UI at `http://<your-server-ip>`.
-5. Login with the default credentials (`admin` / `admin123` or your configured password).
+5. Login with the default credentials (`admin` / `admin`).
 
 ---
 
 ## Features & Guides
 
 ### Managing Users & TOTP
-The **Users** module allows you to create network credentials, assign profiles, and attach billing limits. 
+The **Users** module allows you to create network credentials, assign profiles, and usage plans. 
 
 **TOTP (Multi-Factor Authentication):**
-* RadiusStack supports adding TOTP (e.g., Google Authenticator) to standard RADIUS users via PAP authentication.
-* **To Enable:** Toggle the TOTP switch next to a user. The UI will instantly generate a one-time setup code and a secure registration URL.
+* RadiusStack supports adding TOTP (e.g., Google Authenticator) to RADIUS users on a per user basis (TOTP only supports PAP authentication).
+* **To Enable:** Toggle the TOTP switch next to a user. The UI will instantly generate a one-time registration code and a secure registration URL.
 * **Registration:** Provide the user with the URL and code. They will log in via the web portal using their standard RADIUS password + the one-time code to receive their scannable QR Code.
-* **Authentication:** Once registered, the user authenticates to the network by appending their 6-digit TOTP code directly to the end of their normal password (e.g., `password123456`).
+* **Authentication:** Once registered, the user authenticates by appending their 6-digit TOTP code directly to the end of their normal password (e.g., `password123456`).
 
 ### Profiles & Custom Attributes
 Profiles act as permission groups for your users. Instead of configuring attributes for every single user, you create a Profile and assign users to it.
-* **Custom Attributes:** You can inject any standard FreeRADIUS dictionary attribute (e.g., `Filter-Id`, `Mikrotik-Rate-Limit`).
-* **NAS Restrictions:** You can optionally lock a profile so its users can only authenticate from specific NAS IP addresses.
-* **Settings Configuration:** If you need specific vendor attributes to appear in the Profile dropdown, you can define them in the **Settings > Custom Profile Attributes** text box.
+* **VLAN assignment:** specify a VLAN ID. All supporting attributes for dynamic VLAN assignment will automatically be added.
+* **Reply Attributes:** You can inject any standard FreeRADIUS dictionary attribute (e.g., `Filter-Id`, `acct-interim-interval, Vendor-Specific`). Select form a list of commonly used attributes or add additional attributes to the list via the settings page.
+* **NAS Restrictions:** You can optionally lock a profile so its users can only authenticate from a list of specific NAS IP addresses.
 
-### Billing Plans
-Billing plans enforce strict data or time limits on user sessions.
+
+### Usage Plans
+Usage plans enforce strict data and or time limits on user sessions.
 * **Data/Time Caps:** Define limits such as "10 GB data" or "24 hours connection time".
 * **Reset Cycles:** Set plans to reset automatically (`daily`, `monthly`) or `never`.
 * If a user breaches their limit, RadiusStack will dynamically reject their Access-Requests until the cycle resets.
+* Manually reset usage cycle in the users page.
 
 ### NAS Clients
 The **NAS** (Network Access Server) module defines which network devices are permitted to query RadiusStack.
 * Add switches, firewalls, or Wi-Fi access points by IP address.
 * Set a strong, shared `Secret` key which must be mirrored on the client device. 
+* FreeRadius service must be restarted when adding/modifying NAS clients, via them settings page. 
 
 ### Administrators & 2FA
 The **Admins** tab manages who has access to the RadiusStack Web UI and REST API.

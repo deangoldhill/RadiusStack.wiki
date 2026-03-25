@@ -20,6 +20,8 @@ Welcome to the RadiusStack Wiki! This guide covers everything from deployment to
 ## Overview
 RadiusStack is a powerful, self-contained AAA (Authentication, Authorization, and Accounting) platform built on FreeRADIUS 3, MariaDB, and a custom Node.js API backend. It removes the steep learning curve traditionally associated with FreeRADIUS by providing an intuitive Web UI and a fully documented REST API. 
 
+It supports EAP (PEAP + TTLS) with PAP, CHAP and MSCHAPV2 out of the box, and is pre-configured to copy reply attributes from the inner to outer packet for NAS visibility, e.g dynamic VLAN assignment.
+
 The system relies on Docker containers, ensuring clean isolation and high portability across any host machine. 
 
 ## Installation & Deployment
@@ -77,22 +79,38 @@ The **NAS** (Network Access Server) module defines which network devices are per
 
 ### Administrators & 2FA
 The **Admins** tab manages who has access to the RadiusStack Web UI and REST API.
-* **Granular Permissions:** Restrict admins to specific modules (e.g., allow an admin to manage Users, but hide the Settings and Certificates tabs).
-* **2FA Enforcement:** You can toggle 2FA on a per-admin basis. Alternatively, navigate to **Settings** and check `Enforce 2FA for all Administrators` to mandate security globally.
+* **Granular Permissions:** Restrict admins to specific modules (e.g., allow an admin to manage Users, but not profiles and Settings) Grant read-only or read-write permission.
+* **2FA Enforcement:** You can toggle 2FA on a per-admin basis. Alternatively, navigate to **Settings** and check `Enforce 2FA for all Administrators` to mandate security globally. When an admin with 2FA enabled logs in for the first time, they will be forced to register 2FA.
 * **API Keys:** Every admin has a unique `X-API-Key` that can be regenerated at any time for programmatic access.
+*Note - when an API key is regenerated, the webui session will be terminated because the webui uses the API key to communicate with the backend API.
 
 ### Certificates (EAP/SSL)
 For advanced 802.1X enterprise network deployments (like WPA2-Enterprise), FreeRADIUS requires TLS certificates.
-* **Auto-Generate:** Navigate to the **Certificates** tab and fill out the forms to have the backend automatically generate a self-signed root CA and Server certificate.
-* **Custom Uploads:** You can upload your own pre-signed `.pem` / `.crt` and `.key` files via the drag-and-drop interface.
+*Upon deployment, a 10 year certificate will be generated.
+* **Auto-Generate:** Navigate to the **Settings** tab and fill out the form to have the backend automatically generate a self-signed root CA and Server certificate.
+* **CA cert download:** to avoid the trust prompt on the client device, download and install the root CA certificate
+* **Custom certificate Upload:** You can upload your own pre-signed private key and server certificate.
 * Changes to certificates automatically trigger a safe restart of the RADIUS container to apply the new keys.
 
 ### Database Backup & Restore
-Located in the **Settings** menu, this robust tool ensures your data survives migrations and disasters.
-* **Export Backup:** Generates a clean, portable `.json` file. You can choose to export the entire database or exclude heavy accounting logs for a faster, smaller payload.
-* **Import Restore:** Upload a previously generated backup. RadiusStack intelligently maps the columns, ignoring obsolete schemas to prevent database crashes when upgrading to newer server versions.
+Located in the **Settings** page. Backup is exported in JSON format with two options
+* **Full Backup:** Generates a full database backup including all objects, settings and accounting / authenticaton / audit logs.
+*Note - full backups may fail to restore if imported to a different version as the database schema may be different.
+* **Object Backup:** Generates a partial backup of users, profiles, plans and NAS clients. and optionally include accounting / authenticaton / audit logs. This contains most of the data needed to restore the server.
+* The partial backup should safely import to different versions because the structure of these tables should never change.
+* **Backup Restore:** Upload a previously generated backup. RadiusStack intelligently maps the columns, ignoring obsolete schemas to prevent database crashes when upgrading to newer server versions.
 
-### Live Logging & API Docs
-* **Auth Logs & Audit Trails:** View real-time authentication success/failures directly in the UI. The Audit Log tracks every action taken by Administrators (creations, deletions, setting changes).
-* **Interactive API Tester:** Navigate to **API Docs** to view a full catalog of the platform's REST endpoints. 
-* Clicking any endpoint populates an interactive JSON tester and generates a live, copy-pasteable `cURL` command (complete with your active authentication headers) for immediate Linux CLI testing.
+### Reporting and analyitcs 
+* **Dashboard:** The dashboard show most recent active sessions authenticaiton logs. Click an active session to view full details of the session.
+* **Auth Log:** View Authentication logs with search capability. This log will also show authentication attempts of unknown users.
+* **Accounting: View accounting records both active and closed. Filter by username, NAS client and date/time range. Click an accounting record to view full details.
+*You can also purge accounting records for the specified filter scope.
+* **Audit Log:** The Audit Log tracks every action taken by Administrators (creations, deletions, setting changes). It shows the origin (webUI, API, System), result (success, failed, denied) and action attempted.
+*Filter by date range, result or search for action keywords.
+* **Container logs: All containers are configured to redirect service logs to the container logs. View the container logs from the settings page.
+
+### API schema and tester
+* ** API schema:** The API Docs page lists the entire API schema
+* **Interactive API Tester:** Click one of the API endpoints to pre-populate the tester with the correct URL and modifiable sample data. Optionally generate a curl command to test the API call from a different host.
+*The API tester automatically uses the API key for the logged in administrator
+

@@ -27,7 +27,7 @@ It supports EAP (PEAP + TTLS) with PAP, CHAP and MSCHAPV2 out of the box, suitab
 The system relies on Docker containers, ensuring clean isolation and high portability across any host machine. 
 
 ## Architecture
-Instead of using custom container images, the platform is purposfully built using official container images and initialization is performed during deployment. The platfom conisits of 5 containers which are all deployed using a single docker compose script.
+Instead of using custom container images, the platform is purposfully built using official container images. Initialization and container configuration is performed during deployment. The platfom conisits of 5 containers which are all deployed using a single docker compose script.
 Containers can be upgraded in-place by re-running the docker compose script.
 * **Radius Server:** The freeradius version 3.x server.
 * **Database Server:** MariaDB server. Used by the radius server and API server.

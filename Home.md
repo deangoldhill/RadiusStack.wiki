@@ -7,7 +7,7 @@ Welcome to the RadiusStack Wiki! This guide covers everything from deployment to
 2. [Architecture](#architecture)
 3. [Installation & Deployment](#installation--deployment)
 4. [Features & Guides](#features--guides)
-   - [Managing Users & TOTP](#managing-users--totp)
+   - [Managing Users & TOTP 2FA](#managing-users--totp-2fa)
    - [Profiles & Custom Attributes](#profiles--custom-attributes)
    - [Billing Plans](#billing-plans)
    - [NAS Clients](#nas-clients)
@@ -59,8 +59,8 @@ Containers can be upgraded in-place by re-running the docker compose script.
 
 ## Features & Guides
 
-### Managing Users & TOTP
-The **Users** module allows you to create network credentials, assign profiles, and usage plans. 
+### Managing Users & TOTP 2FA
+The **Users** module allows you to create users and assign profiles and usage plans. 
 
 **TOTP (Multi-Factor Authentication):**
 * RadiusStack supports adding TOTP (e.g., Google Authenticator) to RADIUS users on a per user basis (TOTP only supports PAP authentication).

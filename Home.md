@@ -21,7 +21,7 @@ Welcome to the RadiusStack Wiki! This guide covers everything from deployment to
 ## Overview
 RadiusStack is a powerful, self-contained AAA (Authentication, Authorization, and Accounting) platform built on FreeRADIUS 3, MariaDB, and a custom Node.js API backend. It removes the steep learning curve traditionally associated with FreeRADIUS by providing an intuitive Web UI and a fully documented REST API. 
 
-It supports EAP (PEAP + TTLS) with PAP, CHAP and MSCHAPV2 out of the box, and is pre-configured to copy reply attributes from the inner to outer packet for NAS visibility, e.g dynamic VLAN assignment.
+It supports EAP (PEAP + TTLS) with PAP, CHAP and MSCHAPV2 out of the box, suitable for WIFI (WPA-Enterprise) authentication, and is pre-configured to copy reply attributes from the inner to outer packet for NAS visibility, e.g dynamic VLAN assignment.
 
 The system relies on Docker containers, ensuring clean isolation and high portability across any host machine. 
 

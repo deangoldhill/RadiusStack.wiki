@@ -56,13 +56,17 @@ The **Users** module allows you to create network credentials, assign profiles, 
 * RadiusStack supports adding TOTP (e.g., Google Authenticator) to RADIUS users on a per user basis (TOTP only supports PAP authentication).
 * **To Enable:** Toggle the TOTP switch next to a user. The UI will instantly generate a one-time registration code and a secure registration URL.
 * **Registration:** Provide the user with the URL and code. They will log in via the web portal using their standard RADIUS password + the one-time code to receive their scannable QR Code.
+*By default the registration code is valid for 24 hours, but can be modified in the settings page.
 * **Authentication:** Once registered, the user authenticates by appending their 6-digit TOTP code directly to the end of their normal password (e.g., `password123456`).
+*Users without TOTP enabled will be able to login with just their username and password. Therefore, it is highly recomended users without TOTP (e.g. for WIFI authenticaiton) be assigned to a profile restricted by NAS IP (Access Points) otherwise a brute force attack may still be possible for these users.
+*Note - The freeRadius TOTP module only works with PAP because the radius server needs to see the code in order to validate it against the TOTP key on record. It will not work with a challange password protocol. It will still work with EAP but only when using PAP as the password protocol. 
 
 ### Profiles & Custom Attributes
 Profiles act as permission groups for your users. Instead of configuring attributes for every single user, you create a Profile and assign users to it.
 * **VLAN assignment:** specify a VLAN ID. All supporting attributes for dynamic VLAN assignment will automatically be added.
 * **Reply Attributes:** You can inject any standard FreeRADIUS dictionary attribute (e.g., `Filter-Id`, `acct-interim-interval, Vendor-Specific`). Select form a list of commonly used attributes or add additional attributes to the list via the settings page.
 * **NAS Restrictions:** You can optionally lock a profile so its users can only authenticate from a list of specific NAS IP addresses.
+*In a standard radius deployment, only 1 NAS-IP-Address check attribute can be specified. But RadiusStack uses a custom ULANG policy that allows multiple IP addresses to be listed in the profile, a match of any one will be accepted.
 
 
 ### Usage Plans
@@ -108,6 +112,9 @@ Located in the **Settings** page. Backup is exported in JSON format with two opt
 *You can also purge accounting records for the specified filter scope.
 * **Audit Log:** The Audit Log tracks every action taken by Administrators (creations, deletions, setting changes). It shows the origin (webUI, API, System), result (success, failed, denied) and action attempted.
 *Filter by date range, result or search for action keywords.
+* **Reports:** The top of the reports page shows the heaviest users by data usage and session time.
+*The failed authetnication report lists unique users with failed authentication by count, useful for detecting brute force attacks.
+*The user-specific report generates a detailed report of activity for a specific user including top sesssions, total requests, total data and session time for the specified date range.
 * **Container logs: All containers are configured to redirect service logs to the container logs. View the container logs from the settings page.
 
 ### API schema and tester

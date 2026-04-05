@@ -137,9 +137,10 @@ sequenceDiagram
     autonumber
     
     box LightBlue Primary Node
+        participant UI as WebUI / Admin API
         participant FR as FreeRADIUS
         participant DB1 as MariaDB (Primary)
-        participant Sync as HA Sync Worker
+        participant Sync as HA Sync Engine
     end
     
     box rgb(243, 229, 245) Transit Network
@@ -147,19 +148,28 @@ sequenceDiagram
     end
     
     box LightGreen Secondary Node
-        participant API as Express API
+        participant API as API Receiver
         participant DB2 as MariaDB (Secondary)
     end
 
-    %% Phase 1: Local Capture
-    FR->>DB1: Writes AAA Record (Acct/PostAuth)
-    Sync->>DB1: Polls for new IDs / timestamps
+    %% Phase 1A: WebUI / API Writes (Interceptor)
+    Note over UI, DB1: Scenario A: Admin changes user via WebUI
+    UI->>DB1: Pool Query (e.g. UPDATE radcheck)
+    DB1-->>Sync: MySQL Pool Interceptor catches WRITE query
+    Sync->>DB1: Parses SQL & parks in local ha_queue
+
+    %% Phase 1B: FreeRADIUS Writes (Cursor)
+    Note over FR, DB1: Scenario B: NAS updates session data
+    FR->>DB1: Writes AAA Record natively
+    Sync->>DB1: Poller detects new IDs / timestamps
     DB1-->>Sync: Returns unmatched rows
-    Sync->>Sync: Converts to SQL & parks in local ha_queue
+    Sync->>DB1: Converts to SQL & parks in local ha_queue
     
-    %% Phase 2: Encryption & Transit
+    %% Phase 2: Encryption & Transit (Unified)
+    Note over Sync, LAN: Unified HA Pipeline
+    Sync->>Sync: processHaQueue() reads batch of rows
     Note over Sync: Payload Preparation:<br/>1. Injects `_ts: Date.now()`<br/>2. Generates AES-256-GCM Ciphertext<br/>3. Derives key via HA_PSK
-    Sync->>LAN: POST /api/sync/execute (Encrypted JSON Blob)
+    Sync->>LAN: POST /api/sync/execute (Encrypted Blob)
     
     %% Phase 3: Zero-Trust Validation
     LAN->>API: Delivers Blob
@@ -172,5 +182,5 @@ sequenceDiagram
     
     API-->>LAN: HTTP 200 OK
     LAN-->>Sync: Forwards 200 OK
-    Sync->>Sync: Deletes row from ha_queue
+    Sync->>DB1: Deletes row from ha_queue
 ```

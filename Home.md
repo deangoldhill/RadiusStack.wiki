@@ -133,34 +133,44 @@ Located in the **Settings** page. Backup is exported in JSON format with two opt
 *The API tester automatically uses the API key for the logged in administrator
 
 ```mermaid
-graph LR
-    subgraph Primary Node
-        DB1[(Primary MariaDB)]
-        SYNC[Sync Engine <br> Encryptor]
+sequenceDiagram
+    autonumber
+    
+    box LightBlue Primary Node
+        participant FR as FreeRADIUS
+        participant DB1 as MariaDB (Primary)
+        participant Sync as HA Sync Worker
+    end
+    
+    box rgb(243, 229, 245) Transit Network
+        participant LAN as HTTP Network
+    end
+    
+    box LightGreen Secondary Node
+        participant API as Express API
+        participant DB2 as MariaDB (Secondary)
     end
 
-    subgraph Transit Network
-        LAN{AES-256-GCM <br> Encrypted Payload}
-    end
-
-    subgraph Secondary Node
-        API[API Receiver <br> Decryptor]
-        DB2[(Secondary MariaDB)]
-    end
-
-    %% Streamlined Flow
-    DB1 -->|"1. New RADIUS Record"| SYNC
-    SYNC -->|"2. Queue & Encrypt (HA_PSK)"| LAN
-    LAN -->|"3. HTTP POST (Tamper-proof)"| API
-    API -->|"4. Decrypt & Check Age (< 60s)"| DB2
-    DB2 -.->|"5. Success ACK"| SYNC
-
-    %% Clean Visio Styling
-    classDef db fill:#fff3e0,stroke:#ef6c00,stroke-width:2px,color:#000
-    classDef engine fill:#e3f2fd,stroke:#0277bd,stroke-width:2px,color:#000
-    classDef net fill:#f3e5f5,stroke:#7b1fa2,stroke-width:2px,stroke-dasharray: 5 5,color:#000
-
-    class DB1,DB2 db
-    class SYNC,API engine
-    class LAN net
+    %% Phase 1: Local Capture
+    FR->>DB1: Writes AAA Record (Acct/PostAuth)
+    Sync->>DB1: Polls for new IDs / timestamps
+    DB1-->>Sync: Returns unmatched rows
+    Sync->>Sync: Converts to SQL & parks in local ha_queue
+    
+    %% Phase 2: Encryption & Transit
+    Note over Sync: Payload Preparation:<br/>1. Injects `_ts: Date.now()`<br/>2. Generates AES-256-GCM Ciphertext<br/>3. Derives key via HA_PSK
+    Sync->>LAN: POST /api/sync/execute (Encrypted JSON Blob)
+    
+    %% Phase 3: Zero-Trust Validation
+    LAN->>API: Delivers Blob
+    Note over API: Zero-Trust Decryption:<br/>1. Cryptographically verifies AuthTag<br/>2. Decrypts to internal JSON<br/>3. Validates `_ts` age < 60 seconds
+    
+    %% Phase 4: Execution & Feedback
+    API->>DB2: SET auto_increment_increment = 1 (Bypass Offset)
+    API->>DB2: Executes identical SQL statement
+    DB2-->>API: Returns Success (Row Inserted)
+    
+    API-->>LAN: HTTP 200 OK
+    LAN-->>Sync: Forwards 200 OK
+    Sync->>Sync: Deletes row from ha_queue
 ```

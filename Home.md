@@ -35,6 +35,7 @@ Containers can be upgraded in-place by re-running the docker compose script.
 * **Node.js APi Server:** The backend API server
 * **WebUI:** The WebUI frontend. All the functions in the WebUI are API calls via the API server.
 
+* **Application:**
 ```mermaid
 sequenceDiagram
     autonumber
@@ -120,6 +121,94 @@ sequenceDiagram
     
     API-->>UI: HTTP 200 OK (Success)
     UI-->>Admin: Shows "Saved Successfully" Toast
+```
+* **RADIUS:**
+```mermaid
+sequenceDiagram
+    autonumber
+    
+    box rgb(245, 245, 245) Network Edge
+        participant Client as Client Device (Phone/PC)
+        participant NAS as NAS (Wi-Fi AP/Router/VPN)
+    end
+    
+    box LightGreen RADIUS Core (rlm_sql)
+        participant FR as FreeRADIUS (UDP :1812/1813)
+    end
+
+    box rgb(255, 243, 224) Database Tier
+        participant DB as MariaDB (TCP :3306)
+    end
+
+    %% ==========================================
+    %% Phase 1: Authentication & Authorization
+    %% ==========================================
+    Note over Client, DB: Phase 1: Access Request (Authentication)
+    
+    Client->>NAS: Attempts connection (SSID/VPN)
+    NAS->>FR: Access-Request (UDP :1812)<br/>User-Name, User-Password, NAS-IP-Address
+    
+    Note over FR: rlm_sql module triggers "authorize" query
+    FR->>DB: SELECT id, username, attribute, value, op FROM radcheck WHERE username = ?
+    DB-->>FR: Returns Cleartext-Password, TOTP-Secret, etc.
+    
+    Note over FR: FreeRADIUS verifies password/hash/TOTP internally
+    
+    Note over FR: rlm_sql module triggers "post-auth" query
+    FR->>DB: SELECT groupname FROM radusergroup WHERE username = ?
+    DB-->>FR: Returns Group Name (e.g., 'premium_users')
+    
+    FR->>DB: SELECT attribute, value, op FROM radreply / radgroupreply
+    DB-->>FR: Returns Network Policies (e.g., Framed-IP, WISPr-Bandwidth)
+    
+    FR->>DB: INSERT INTO radpostauth (username, pass, reply, authdate)
+    DB-->>FR: Logs Authentication Attempt
+    
+    FR-->>NAS: Access-Accept (UDP :1812)<br/>Includes injected Network Policies
+    NAS-->>Client: Grants Network Access
+
+    %% ==========================================
+    %% Phase 2: Accounting (Session Start)
+    %% ==========================================
+    Note over Client, DB: Phase 2: Accounting Start (Tracking begins)
+    
+    NAS->>FR: Accounting-Request (UDP :1813)<br/>Acct-Status-Type = Start, Acct-Session-Id
+    
+    Note over FR: rlm_sql module triggers "accounting start"
+    FR->>DB: INSERT INTO radacct (radacctid, username, nasipaddress, <br/>acctstarttime, acctsessionid, framedipaddress...)
+    DB-->>FR: Returns Success (Insert ID)
+    
+    FR-->>NAS: Accounting-Response (UDP :1813)
+
+    %% ==========================================
+    %% Phase 3: Accounting (Interim Updates)
+    %% ==========================================
+    Note over Client, DB: Phase 3: Interim Updates (Live bandwidth tracking)
+    
+    Client->>NAS: Streams video, downloads files...
+    
+    loop Every 5-10 minutes (NAS Configured)
+        NAS->>FR: Accounting-Request (UDP :1813)<br/>Acct-Status-Type = Interim-Update<br/>Acct-Input-Octets, Acct-Output-Octets
+        
+        FR->>DB: UPDATE radacct SET acctupdatetime = NOW(), <br/>acctsessiontime = ?, acctinputoctets = ?, acctoutputoctets = ? <br/>WHERE acctsessionid = ?
+        DB-->>FR: Returns Success
+        
+        FR-->>NAS: Accounting-Response (UDP :1813)
+    end
+
+    %% ==========================================
+    %% Phase 4: Accounting (Session End)
+    %% ==========================================
+    Note over Client, DB: Phase 4: Accounting Stop (Session terminates)
+    
+    Client->>NAS: Disconnects / Roams away
+    
+    NAS->>FR: Accounting-Request (UDP :1813)<br/>Acct-Status-Type = Stop<br/>Acct-Terminate-Cause
+    
+    FR->>DB: UPDATE radacct SET acctstoptime = NOW(), <br/>acctsessiontime = ?, acctinputoctets = ?, acctoutputoctets = ? <br/>WHERE acctsessionid = ?
+    DB-->>FR: Returns Success
+    
+    FR-->>NAS: Accounting-Response (UDP :1813)
 ```
 
 ## Installation & Deployment

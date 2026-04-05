@@ -9,6 +9,7 @@ Welcome to the RadiusStack Wiki! This guide covers everything from deployment to
 4. [High Availability](#high-availability)
 5. [Features & Guides](#features--guides)
    - [Managing Users & TOTP 2FA](#managing-users--totp-2fa)
+   - [MAC Authentication](#mac-authentication)
    - [Profiles & Custom Attributes](#profiles--custom-attributes)
    - [Billing Plans](#billing-plans)
    - [NAS Clients](#nas-clients)
@@ -361,6 +362,35 @@ The **Users** module allows you to create users and assign profiles and usage pl
 * **Authentication:** Once registered, the user authenticates by appending their 6-digit TOTP code directly to the end of their normal password (e.g., `password123456`).
 *Users without TOTP enabled will be able to login with just their username and password. Therefore, it is highly recomended users without TOTP (e.g. for WIFI authenticaiton) be assigned to a profile restricted by NAS IP (Access Points) otherwise a brute force attack may still be possible for these users.
 *Note - The freeRadius TOTP module only works with PAP because the radius server needs to see the code in order to validate it against the TOTP key on record. It will not work with a challange password protocol. It will still work with EAP but only when using PAP as the password protocol. 
+
+### MAC Authentication
+## MAC Authentication (MAB)
+
+RadiusStack natively supports MAC Authentication Bypass (MAB). This is incredibly useful for authenticating "headless" or IoT devices that cannot type in a username or password (e.g., Smart TVs, Printers, Game Consoles, or corporate VoIP phones).
+
+Instead of prompting for credentials, your Network Access Server (NAS) reads the device's MAC address and automatically queries the RADIUS server in the background.
+
+### How to Configure MAC Authentication
+
+In RadiusStack, a MAC address is simply treated as a standard user. 
+
+1. **Check your NAS format:** Different vendors send MAC addresses in different formats. Check your router/switch documentation or check the RadiusStack connection logs to see how it is formatting the request.
+   * Cisco / Ubiquiti often use: `aa:bb:cc:dd:ee:ff` or `AABBCCDDEEFF`
+   * Ruckus / Aruba might use: `aa-bb-cc-dd-ee-ff`
+2. **Create the "MAC" User:** 
+   * Navigate to the **Users** tab in the WebUI.
+   * Click **Add User**.
+   * **Username:** Enter the device's MAC address exactly as your NAS sends it (e.g., `aa:bb:cc:dd:ee:ff`).
+   * **Password:** Enter the MAC address again. *(Note: Most networking vendors send the MAC address as both the username and the password by default during MAB. If your vendor uses a specific static password for MAB, enter that instead).*
+3. **Assign a Profile:**
+   * Assign the device to an appropriate profile (e.g., an `IoT_Devices` group).
+   * You can use the Profile's custom reply attributes to dynamically assign the device to a specific VLAN (e.g., `Tunnel-Type = 13`, `Tunnel-Private-Group-Id = 40`).
+
+### Best Practices for MAC Authenitcation
+
+* **Dedicated Profiles:** Always put MAC-authenticated devices into their own restricted Profile. MAC addresses are easily spoofed, so you should ensure that the `IoT_Devices` profile has restricted firewall/VLAN access and is not granted the same privileges as your secure WPA2-Enterprise users.
+* **NAS IP Restrictions:** If you only have one or two specific switches that handle IoT devices, use the **NAS IP Restriction** feature on the Profile to ensure MAC authentication is *only* accepted from those specific network switches.
+* **Accounting:** RadiusStack tracks bandwidth for MAC users exactly the same way it tracks human users. You can apply data or session limits directly to the MAC address if you want to cap the bandwidth of a specific device.
 
 ### Profiles & Custom Attributes
 Profiles act as permission groups for your users. Instead of configuring attributes for every single user, you create a Profile and assign users to it.

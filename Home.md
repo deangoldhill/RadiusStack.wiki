@@ -340,11 +340,13 @@ If the Primary Node goes offline, the Secondary Node contains a perfect, up-to-d
 
 By default, the Secondary Node's WebUI is locked in read-only mode to prevent split-brain database scenarios. To promote the Secondary Node to become the new Primary (allowing you to make Admin changes), you can send an API request to the promotion endpoint:
 
+In the settings page, click 'promote to primary'
+
+Or via API:
 ```bash
 curl -X POST http://<SECONDARY_IP>:3000/api/ha/promote \
      -H "Authorization: Bearer your-admin-api-key"
 ```
-Or, simply change `HA_ROLE=primary` in the Secondary node's `.env` file and restart the container stack.
 
 ## Features & Guides
 
@@ -421,55 +423,3 @@ Located in the **Settings** page. Backup is exported in JSON format with two opt
 * **Interactive API Tester:** Click one of the API endpoints to pre-populate the tester with the correct URL and modifiable sample data. Optionally generate a curl command to test the API call from a different host.
 *The API tester automatically uses the API key for the logged in administrator
 
-```mermaid
-sequenceDiagram
-    autonumber
-    
-    box LightBlue Primary Node
-        participant UI as WebUI / Admin API
-        participant FR as FreeRADIUS
-        participant DB1 as MariaDB (Primary)
-        participant Sync as HA Sync Engine
-    end
-    
-    box rgb(243, 229, 245) Transit Network
-        participant LAN as HTTP Network
-    end
-    
-    box LightGreen Secondary Node
-        participant API as API Receiver
-        participant DB2 as MariaDB (Secondary)
-    end
-
-    %% Phase 1A: WebUI / API Writes (Interceptor)
-    Note over UI, DB1: Scenario A: Admin changes user via WebUI
-    UI->>DB1: Pool Query (e.g. UPDATE radcheck)
-    DB1-->>Sync: MySQL Pool Interceptor catches WRITE query
-    Sync->>DB1: Parses SQL & parks in local ha_queue
-
-    %% Phase 1B: FreeRADIUS Writes (Cursor)
-    Note over FR, DB1: Scenario B: NAS updates session data
-    FR->>DB1: Writes AAA Record natively
-    Sync->>DB1: Poller detects new IDs / timestamps
-    DB1-->>Sync: Returns unmatched rows
-    Sync->>DB1: Converts to SQL & parks in local ha_queue
-    
-    %% Phase 2: Encryption & Transit (Unified)
-    Note over Sync, LAN: Unified HA Pipeline
-    Sync->>Sync: processHaQueue() reads batch of rows
-    Note over Sync: Payload Preparation:<br/>1. Injects `_ts: Date.now()`<br/>2. Generates AES-256-GCM Ciphertext<br/>3. Derives key via HA_PSK
-    Sync->>LAN: POST /api/sync/execute (Encrypted Blob)
-    
-    %% Phase 3: Zero-Trust Validation
-    LAN->>API: Delivers Blob
-    Note over API: Zero-Trust Decryption:<br/>1. Cryptographically verifies AuthTag<br/>2. Decrypts to internal JSON<br/>3. Validates `_ts` age < 60 seconds
-    
-    %% Phase 4: Execution & Feedback
-    API->>DB2: SET auto_increment_increment = 1 (Bypass Offset)
-    API->>DB2: Executes identical SQL statement
-    DB2-->>API: Returns Success (Row Inserted)
-    
-    API-->>LAN: HTTP 200 OK
-    LAN-->>Sync: Forwards 200 OK
-    Sync->>DB1: Deletes row from ha_queue
-```

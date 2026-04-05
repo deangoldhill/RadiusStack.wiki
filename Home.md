@@ -35,6 +35,77 @@ Containers can be upgraded in-place by re-running the docker compose script.
 * **Node.js APi Server:** The backend API server
 * **WebUI:** The WebUI frontend. All the functions in the WebUI are API calls via the API server.
 
+```mermaid
+sequenceDiagram
+    autonumber
+    
+    box rgb(245, 245, 245) External Clients
+        participant Admin as WebUI (Browser)
+        participant NAS as Network Device (AP/Router)
+    end
+    
+    box LightBlue Core Services (Node/Express)
+        participant API as Node.js API (TCP :3000)
+    end
+    
+    box LightGreen RADIUS Engine
+        participant FR as FreeRADIUS (UDP :1812 / :1813)
+    end
+
+    box rgb(255, 243, 224) Database Tier
+        participant DB as MariaDB (TCP :3306)
+    end
+
+    %% ==========================================
+    %% Phase 1: Administration & Management
+    %% ==========================================
+    Note over Admin, DB: Phase 1: Admin configures a user via the WebUI
+    
+    Admin->>API: POST /api/users (HTTP JSON) + JWT Token
+    Note over API: Validates JWT signature<br/>Checks Admin Permissions
+    API->>DB: INSERT INTO radcheck (username, attribute, value)
+    DB-->>API: Returns Success (Insert ID)
+    API->>DB: INSERT INTO radusergroup (username, groupname)
+    DB-->>API: Returns Success
+    API-->>Admin: HTTP 200 OK (User Created)
+
+    %% ==========================================
+    %% Phase 2: Network Authentication (Auth)
+    %% ==========================================
+    Note over NAS, DB: Phase 2: User connects to Wi-Fi/VPN (Authentication)
+    
+    NAS->>FR: Access-Request (UDP :1812)<br/>Includes User/Pass & NAS-IP
+    
+    Note over FR: Parses packet & initiates SQL module
+    FR->>DB: SELECT id, username, attribute, value FROM radcheck
+    DB-->>FR: Returns Cleartext-Password (or Hash)
+    
+    Note over FR: FreeRADIUS compares provided<br/>password against DB record
+    
+    FR->>DB: SELECT id, username, attribute, value FROM radreply
+    DB-->>FR: Returns Network Policies (VLANs, IPs, Bandwidth)
+    
+    FR-->>NAS: Access-Accept (UDP :1812)<br/>Includes RADIUS Attributes (e.g. Filter-Id)
+
+    %% ==========================================
+    %% Phase 3: Network Accounting (Acct)
+    %% ==========================================
+    Note over NAS, DB: Phase 3: Session Tracking & Billing (Accounting)
+    
+    NAS->>FR: Accounting-Request [Start] (UDP :1813)<br/>Session-Id, Calling-Station-Id
+    FR->>DB: INSERT INTO radacct (radacctid, username, acctstarttime...)
+    DB-->>FR: Returns Success
+    FR-->>NAS: Accounting-Response (UDP :1813)
+    
+    Note over NAS: ... User browses internet for 1 hour ...
+    
+    NAS->>FR: Accounting-Request [Interim-Update/Stop] (UDP :1813)<br/>Includes input_octets, output_octets, session_time
+    FR->>DB: UPDATE radacct SET acctstoptime = NOW(), acctsessiontime = ...
+    DB-->>FR: Returns Success
+    FR-->>NAS: Accounting-Response (UDP :1813)
+
+```
+
 ## Installation & Deployment
 
 ### Prerequisites

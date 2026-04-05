@@ -133,62 +133,34 @@ Located in the **Settings** page. Backup is exported in JSON format with two opt
 *The API tester automatically uses the API key for the logged in administrator
 
 ```mermaid
-graph TD
+graph LR
     subgraph Primary Node
-        FR[FreeRADIUS Core]
-        DB1[(Local MariaDB)]
-        Q[(ha_queue Table)]
-        SYNC[Sync Engine worker]
-        ENC[AES-GCM Encryptor]
+        DB1[(Primary MariaDB)]
+        SYNC[Sync Engine <br> Encryptor]
     end
 
     subgraph Transit Network
-        HTTP{Encrypted HTTP POST Blob}
+        LAN{AES-256-GCM <br> Encrypted Payload}
     end
 
     subgraph Secondary Node
-        API[API Express Receiver]
-        DEC[AES-GCM Decryptor]
-        VAL[Timestamp Validator]
-        DB2[(Peer MariaDB)]
+        API[API Receiver <br> Decryptor]
+        DB2[(Secondary MariaDB)]
     end
 
-    %% Step-by-step Flow
-    FR -- "1. Writes accounting/auth rows" --> DB1
-    SYNC -- "2. Poller detects offset changes" --> DB1
-    SYNC -- "3. Packages raw SQL" --> Q
-    SYNC -- "4. Reads batch of 50 rows" --> Q
-    SYNC -- "5. Injects _ts: Date.now() timestamp" --> ENC
-    ENC -- "6. Derives key from HA_API_TOKEN" --> ENC
-    ENC -- "7. Generates Ciphertext + AuthTag" --> HTTP
-    
-    HTTP -- "8. Transmits over local LAN" --> API
-    
-    API -- "9. Extracts Ciphertext payload" --> DEC
-    DEC -- "10. Cryptographically validates AuthTag" --> DEC
-    DEC -- "11. Decrypts to original JSON" --> VAL
-    VAL -- "12. Drops if age > 60 seconds" --> VAL
-    VAL -- "13. Applies insert_id bypass" --> DB2
-    VAL -- "14. Commits SQL execution" --> DB2
-    
-    %% Feedback Loop
-    DB2 -- "15. Returns 200 OK Status" --> API
-    API -- "16. Forwards 200 OK" --> HTTP
-    HTTP -- "17. Acknowledges success" --> SYNC
-    SYNC -- "18. DELETES row from queue" --> Q
+    %% Streamlined Flow
+    DB1 -->|"1. New RADIUS Record"| SYNC
+    SYNC -->|"2. Queue & Encrypt (HA_PSK)"| LAN
+    LAN -->|"3. HTTP POST (Tamper-proof)"| API
+    API -->|"4. Decrypt & Check Age (< 60s)"| DB2
+    DB2 -.->|"5. Success ACK"| SYNC
 
-    %% Theming / Visio Styling
-    classDef primary fill:#e3f2fd,stroke:#0277bd,stroke-width:2px,color:#000
+    %% Clean Visio Styling
     classDef db fill:#fff3e0,stroke:#ef6c00,stroke-width:2px,color:#000
-    classDef crypto fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px,color:#000
+    classDef engine fill:#e3f2fd,stroke:#0277bd,stroke-width:2px,color:#000
     classDef net fill:#f3e5f5,stroke:#7b1fa2,stroke-width:2px,stroke-dasharray: 5 5,color:#000
-    classDef sec fill:#e0f2f1,stroke:#00695c,stroke-width:2px,color:#000
-    classDef queue fill:#ffebee,stroke:#c62828,stroke-width:2px,color:#000
-    
-    class FR,SYNC primary
+
     class DB1,DB2 db
-    class Q queue
-    class ENC,DEC,VAL crypto
-    class HTTP net
-    class API sec
+    class SYNC,API engine
+    class LAN net
 ```

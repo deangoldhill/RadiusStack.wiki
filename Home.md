@@ -313,9 +313,10 @@ The Primary Node accepts all incoming writes and is responsible for pushing data
 ```env
 HA_ENABLED=true
 HA_ROLE=primary
-HA_PEER_IP=192.168.1.50   # The IP address of your Secondary Node
-HA_API_TOKEN=your-secure-random-string
-API_PORT=3000
+HA_DB_OFFSET=1   # Set to 2 on the secondary node
+HA_PEER_IP=192.168.1.51
+HA_API_TOKEN=changeme_api_sync_token
+
 ```
 
 ### Secondary Node Configuration
@@ -323,9 +324,10 @@ The Secondary Node operates in **read-only** mode for the WebUI. It rejects stan
 ```env
 HA_ENABLED=true
 HA_ROLE=secondary
-HA_PEER_IP=192.168.1.49   # The IP address of your Primary Node
-HA_API_TOKEN=your-secure-random-string
-API_PORT=3000
+HA_DB_OFFSET=2   # Set to 2 on the secondary node
+HA_PEER_IP=192.168.4.50
+HA_API_TOKEN=changeme_api_sync_token
+
 ```
 
 > **Security Note:** Ensure your `HA_API_TOKEN` is a long, cryptographically secure string (e.g., generated via `openssl rand -hex 32`). Do not expose port 3000 on the Secondary Node to the public internet without a reverse proxy (like NGINX) enforcing HTTPS.

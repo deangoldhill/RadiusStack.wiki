@@ -416,6 +416,7 @@ Located in the **Settings** page. Backup is exported in JSON format with two opt
 * **Reports:** The top of the reports page shows the heaviest users by data usage and session time.
 *The failed authetnication report lists unique users with failed authentication by count, useful for detecting brute force attacks.
 *The user-specific report generates a detailed report of activity for a specific user including top sesssions, total requests, total data and session time for the specified date range.
+* **Module Stats:** Click an object in the users, MAC Auth, Profiles and Plans pages to view related stats
 * **Container logs: All containers are configured to redirect service logs to the container logs. View the container logs from the settings page.
 
 ### API schema and tester

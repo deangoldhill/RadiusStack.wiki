@@ -35,7 +35,7 @@ Containers can be upgraded in-place by re-running the docker compose script.
 * **Node.js APi Server:** The backend API server
 * **WebUI:** The WebUI frontend. All the functions in the WebUI are API calls via the API server.
 
-* **Application:**
+**Application:**
 ```mermaid
 sequenceDiagram
     autonumber
@@ -122,7 +122,7 @@ sequenceDiagram
     API-->>UI: HTTP 200 OK (Success)
     UI-->>Admin: Shows "Saved Successfully" Toast
 ```
-* **RADIUS:**
+**RADIUS:**
 ```mermaid
 sequenceDiagram
     autonumber

@@ -39,71 +39,87 @@ Containers can be upgraded in-place by re-running the docker compose script.
 sequenceDiagram
     autonumber
     
-    box rgb(245, 245, 245) External Clients
-        participant Admin as WebUI (Browser)
-        participant NAS as Network Device (AP/Router)
+    box rgb(245, 245, 245) Administrator Environment
+        participant Admin as Admin User
+        participant UI as WebUI (Browser)
     end
     
-    box LightBlue Core Services (Node/Express)
-        participant API as Node.js API (TCP :3000)
+    box LightBlue Node.js Application Stack
+        participant API as API Server (TCP :3000)
+        participant Auth as JWT / Role Middleware
+        participant Audit as Audit Logger
     end
     
-    box LightGreen RADIUS Engine
-        participant FR as FreeRADIUS (UDP :1812 / :1813)
-    end
-
     box rgb(255, 243, 224) Database Tier
         participant DB as MariaDB (TCP :3306)
     end
 
     %% ==========================================
-    %% Phase 1: Administration & Management
+    %% Phase 1: Authentication & Authorization
     %% ==========================================
-    Note over Admin, DB: Phase 1: Admin configures a user via the WebUI
+    Note over Admin, DB: Phase 1: Admin Login & Session Creation
     
-    Admin->>API: POST /api/users (HTTP JSON) + JWT Token
-    Note over API: Validates JWT signature<br/>Checks Admin Permissions
-    API->>DB: INSERT INTO radcheck (username, attribute, value)
-    DB-->>API: Returns Success (Insert ID)
-    API->>DB: INSERT INTO radusergroup (username, groupname)
-    DB-->>API: Returns Success
-    API-->>Admin: HTTP 200 OK (User Created)
+    Admin->>UI: Enters Username & Password
+    UI->>API: POST /auth/login (HTTP JSON)
+    
+    API->>DB: SELECT * FROM admins WHERE username = ?
+    DB-->>API: Returns Password Hash & 2FA Status
+    
+    Note over API: bcrypt.compare() validates hash
+    API->>Audit: Log: "Login attempt - Password validated"
+    Audit->>DB: INSERT INTO admin_audit_log
+    
+    API-->>UI: HTTP 200: { status: 'needs_2fa_verify', token: JWT }
+    
+    Admin->>UI: Enters TOTP Code
+    UI->>API: POST /auth/verify-2fa (Token + Code)
+    Note over API: Verifies JWT & checks TOTP code against DB secret
+    
+    API->>Audit: Log: "2FA verification - TOTP validated"
+    Audit->>DB: INSERT INTO admin_audit_log
+    API-->>UI: HTTP 200: Returns persistent API_KEY
 
     %% ==========================================
-    %% Phase 2: Network Authentication (Auth)
+    %% Phase 2: Interacting with the UI (Read)
     %% ==========================================
-    Note over NAS, DB: Phase 2: User connects to Wi-Fi/VPN (Authentication)
+    Note over Admin, DB: Phase 2: Loading Dashboard Data
     
-    NAS->>FR: Access-Request (UDP :1812)<br/>Includes User/Pass & NAS-IP
+    Admin->>UI: Clicks "Users" tab
+    UI->>API: GET /api/users <br/>Header: X-API-Key
     
-    Note over FR: Parses packet & initiates SQL module
-    FR->>DB: SELECT id, username, attribute, value FROM radcheck
-    DB-->>FR: Returns Cleartext-Password (or Hash)
+    API->>Auth: requireApiAuth('users', 'read-only')
+    Auth->>DB: SELECT permissions FROM admins WHERE api_key = ?
+    DB-->>Auth: Returns { users: 'read-write' }
+    Note over Auth: Permission granted. Request proceeds.
     
-    Note over FR: FreeRADIUS compares provided<br/>password against DB record
-    
-    FR->>DB: SELECT id, username, attribute, value FROM radreply
-    DB-->>FR: Returns Network Policies (VLANs, IPs, Bandwidth)
-    
-    FR-->>NAS: Access-Accept (UDP :1812)<br/>Includes RADIUS Attributes (e.g. Filter-Id)
+    API->>DB: SELECT * FROM radcheck, radusergroup, etc.
+    DB-->>API: Returns raw RADIUS tables
+    Note over API: Formats SQL data into clean JSON arrays
+    API-->>UI: HTTP 200: [User List JSON]
+    UI-->>Admin: Renders Data Table
 
     %% ==========================================
-    %% Phase 3: Network Accounting (Acct)
+    %% Phase 3: Making System Changes (Write)
     %% ==========================================
-    Note over NAS, DB: Phase 3: Session Tracking & Billing (Accounting)
+    Note over Admin, DB: Phase 3: Admin Modifies a Record
     
-    NAS->>FR: Accounting-Request [Start] (UDP :1813)<br/>Session-Id, Calling-Station-Id
-    FR->>DB: INSERT INTO radacct (radacctid, username, acctstarttime...)
-    DB-->>FR: Returns Success
-    FR-->>NAS: Accounting-Response (UDP :1813)
+    Admin->>UI: Edits user & clicks "Save"
+    UI->>API: PUT /api/users/:username (HTTP JSON) <br/>Header: X-API-Key
     
-    Note over NAS: ... User browses internet for 1 hour ...
+    API->>Auth: requireApiAuth('users', 'read-write')
+    Auth->>DB: Verify API Key & 'read-write' permission
+    DB-->>Auth: Permission Verified
     
-    NAS->>FR: Accounting-Request [Interim-Update/Stop] (UDP :1813)<br/>Includes input_octets, output_octets, session_time
-    FR->>DB: UPDATE radacct SET acctstoptime = NOW(), acctsessiontime = ...
-    DB-->>FR: Returns Success
-    FR-->>NAS: Accounting-Response (UDP :1813)
-
+    API->>DB: BEGIN TRANSACTION
+    API->>DB: UPDATE radcheck SET value = ? WHERE username = ?
+    API->>DB: UPDATE radreply SET value = ? WHERE username = ?
+    API->>DB: COMMIT TRANSACTION
+    
+    API->>Audit: Log: "Updated user [username]"
+    Audit->>DB: INSERT INTO admin_audit_log (origin: 'webui', action: 'Update')
+    
+    API-->>UI: HTTP 200 OK (Success)
+    UI-->>Admin: Shows "Saved Successfully" Toast
 ```
 
 ## Installation & Deployment

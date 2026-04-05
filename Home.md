@@ -6,7 +6,8 @@ Welcome to the RadiusStack Wiki! This guide covers everything from deployment to
 1. [Overview](#overview)
 2. [Architecture](#architecture)
 3. [Installation & Deployment](#installation--deployment)
-4. [Features & Guides](#features--guides)
+4. [High Availability](#high-availability)
+5. [Features & Guides](#features--guides)
    - [Managing Users & TOTP 2FA](#managing-users--totp-2fa)
    - [Profiles & Custom Attributes](#profiles--custom-attributes)
    - [Billing Plans](#billing-plans)
@@ -227,6 +228,121 @@ sequenceDiagram
     
     FR-->>NAS: Accounting-Response (UDP :1813)
 ```
+## High Availability
+# High Availability (HA) Architecture
+
+RadiusStack features a built-in, application-layer High Availability (HA) sync engine. Instead of relying on complex third-party database replication (like Galera or MySQL Master-Slave), RadiusStack natively handles its own state synchronization over standard HTTP/REST APIs.
+
+This allows you to deploy a **Primary Node** (Active) and a **Secondary Node** (Standby) across different physical locations, subnets, or data centers without exposing direct database ports (3306) across the WAN.
+
+---
+
+## How the Sync Engine Works
+
+Because RadiusStack receives database writes from two completely different sources (Admin actions in the WebUI and Network Access actions from FreeRADIUS), the HA Sync Engine uses a **dual-capture architecture**:
+
+1. **API/WebUI Writes (The Interceptor):** Any change made by an Administrator (e.g., creating a user, assigning a profile, updating settings) is intercepted natively at the Node.js database pool layer. The exact SQL query is captured and pushed directly to a local `ha_queue`.
+2. **RADIUS Writes (The Poller):** Because the FreeRADIUS daemon writes to the database directly (bypassing the Node API), a background worker continuously monitors the `radacct` and `radpostauth` tables for new IDs and timestamps. When it detects new network activity, it converts the rows into SQL statements and pushes them into the `ha_queue`.
+
+Once queued, the Primary Node packages the queries and transmits them securely to the Secondary Node's API, which executes them in perfect parity (automatically bypassing auto-increment offsets).
+
+---
+
+## HA Execution Pipeline
+
+The sequence diagram below illustrates how both Admin changes and Network activity are unified into a single, secure HA transit pipeline.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    
+    box LightBlue Primary Node (Active)
+        participant UI as WebUI / Admin API
+        participant FR as FreeRADIUS
+        participant DB1 as MariaDB (Primary)
+        participant Sync as HA Sync Engine
+    end
+    
+    box rgb(243, 229, 245) Transit Network
+        participant LAN as HTTP / HTTPS
+    end
+    
+    box LightGreen Secondary Node (Standby)
+        participant API as API Receiver
+        participant DB2 as MariaDB (Secondary)
+    end
+
+    %% Phase 1A: WebUI / API Writes (Interceptor)
+    Note over UI, DB1: Scenario A: Admin changes user via WebUI
+    UI->>DB1: Pool Query (e.g. UPDATE radcheck)
+    DB1-->>Sync: MySQL Pool Interceptor catches WRITE query
+    Sync->>DB1: Parses SQL & parks in local ha_queue
+
+    %% Phase 1B: FreeRADIUS Writes (Cursor)
+    Note over FR, DB1: Scenario B: NAS updates session data
+    FR->>DB1: Writes AAA Record natively
+    Sync->>DB1: Poller detects new IDs / timestamps
+    DB1-->>Sync: Returns unmatched rows
+    Sync->>DB1: Converts to SQL & parks in local ha_queue
+    
+    %% Phase 2: Transit (Unified)
+    Note over Sync, LAN: Unified HA Pipeline
+    Sync->>Sync: processHaQueue() reads batch of rows
+    Sync->>LAN: POST /api/sync/execute (JSON Payload)
+    
+    %% Phase 3: Validation & Execution
+    LAN->>API: Delivers Payload (Authorized via HA_API_TOKEN)
+    API->>DB2: SET auto_increment_increment = 1 (Bypass Offset)
+    API->>DB2: Executes identical SQL statement
+    DB2-->>API: Returns Success (Row Inserted)
+    
+    %% Phase 4: Feedback
+    API-->>LAN: HTTP 200 OK
+    LAN-->>Sync: Forwards 200 OK
+    Sync->>DB1: Deletes row from ha_queue
+```
+
+---
+
+## Configuration & Environment Variables
+
+To enable High Availability, you must configure the HA variables in your `container_config.env` file on both servers. 
+
+### Primary Node Configuration
+The Primary Node accepts all incoming writes and is responsible for pushing data to the peer.
+```env
+HA_ENABLED=true
+HA_ROLE=primary
+HA_PEER_IP=192.168.1.50   # The IP address of your Secondary Node
+HA_API_TOKEN=your-secure-random-string
+API_PORT=3000
+```
+
+### Secondary Node Configuration
+The Secondary Node operates in **read-only** mode for the WebUI. It rejects standard API writes and only accepts replicated SQL payloads from the Primary Node that include the matching `HA_API_TOKEN`.
+```env
+HA_ENABLED=true
+HA_ROLE=secondary
+HA_PEER_IP=192.168.1.49   # The IP address of your Primary Node
+HA_API_TOKEN=your-secure-random-string
+API_PORT=3000
+```
+
+> **Security Note:** Ensure your `HA_API_TOKEN` is a long, cryptographically secure string (e.g., generated via `openssl rand -hex 32`). Do not expose port 3000 on the Secondary Node to the public internet without a reverse proxy (like NGINX) enforcing HTTPS.
+
+---
+
+## Failover & Promotion
+
+If the Primary Node goes offline, the Secondary Node contains a perfect, up-to-date replica of your RADIUS environment. 
+
+By default, the Secondary Node's WebUI is locked in read-only mode to prevent split-brain database scenarios. To promote the Secondary Node to become the new Primary (allowing you to make Admin changes), you can send an API request to the promotion endpoint:
+
+```bash
+curl -X POST http://<SECONDARY_IP>:3000/api/ha/promote \
+     -H "Authorization: Bearer your-admin-api-key"
+```
+Or, simply change `HA_ROLE=primary` in the Secondary node's `.env` file and restart the container stack.
 
 ## Features & Guides
 

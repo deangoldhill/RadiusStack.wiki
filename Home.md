@@ -150,22 +150,39 @@ sequenceDiagram
     
     Note over FR: rlm_sql module triggers "authorize" query
     FR->>DB: SELECT id, username, attribute, value, op FROM radcheck WHERE username = ?
-    DB-->>FR: Returns Cleartext-Password, TOTP-Secret, etc.
+    DB-->>FR: Returns Cleartext-Password, Profile DB attributes
     
-    Note over FR: FreeRADIUS verifies password/hash/TOTP internally
+    Note over FR: FreeRADIUS verifies core credentials internally
     
-    Note over FR: rlm_sql module triggers "post-auth" query
-    FR->>DB: SELECT groupname FROM radusergroup WHERE username = ?
-    DB-->>FR: Returns Group Name (e.g., 'premium_users')
+    %% NAS Restriction Logic
+    alt NAS Restriction Enabled (Profile Level)
+        FR->>DB: SELECT attribute FROM radgroupcheck WHERE groupname = ?
+        DB-->>FR: Returns allowed NAS-IP-Address values
+        Note over FR: Validates incoming NAS-IP against DB list.<br/>If ANY one of the NAS-IP-Addresses match = ACCEPT.<br/>If none match = REJECT.
+    end
+
+    %% Usage Plan Enforcement
+    alt Usage Plan Enforcement (User Level)
+        FR->>DB: SUM(acctinputoctets + acctoutputoctets) FROM radacct
+        DB-->>FR: Returns current usage & plan quotas
+        Note over FR: Compares total usage/time against assigned Plan limits.<br/>If Usage > Plan Limit = REJECT.
+    end
     
+    %% Policy Retrieval & Logging
     FR->>DB: SELECT attribute, value, op FROM radreply / radgroupreply
     DB-->>FR: Returns Network Policies (e.g., Framed-IP, WISPr-Bandwidth)
     
     FR->>DB: INSERT INTO radpostauth (username, pass, reply, authdate)
-    DB-->>FR: Logs Authentication Attempt
+    DB-->>FR: Logs Authentication Attempt (Success or Failure)
     
-    FR-->>NAS: Access-Accept (UDP :1812)<br/>Includes injected Network Policies
-    NAS-->>Client: Grants Network Access
+    %% Accept/Reject Decision
+    alt All Checks Pass
+        FR-->>NAS: Access-Accept (UDP :1812)<br/>Includes injected Network Policies
+        NAS-->>Client: Grants Network Access
+    else Credentials, NAS, or Plan limits failed
+        FR-->>NAS: Access-Reject (UDP :1812)
+        NAS-->>Client: Denies Network Access
+    end
 
     %% ==========================================
     %% Phase 2: Accounting (Session Start)
@@ -210,28 +227,6 @@ sequenceDiagram
     
     FR-->>NAS: Accounting-Response (UDP :1813)
 ```
-
-## Installation & Deployment
-
-### Prerequisites
-* Docker and Docker Compose installed.
-* Tested on Debain, Ubuntu, Centos and AlmaLinux. But should work on any OS because its all contained in Docker.
-
-### Quick Start
-1. Clone the repository to your host machine:
-   ```bash
-   git clone https://github.com/deangoldhill/RadiusStack.git
-   cd RadiusStack
-   ```
-2. Edit `container_config.env` to set your desired exposure ports, passwords and token key.
-3. Bring the stack online:
-   ```bash
-   docker compose --env-file container_config.env up -d --build
-   ```
-4. Access the Web UI at `http://<your-server-ip>`.
-5. Login with the default credentials (`admin` / `admin`).
-
----
 
 ## Features & Guides
 

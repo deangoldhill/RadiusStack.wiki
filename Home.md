@@ -229,6 +229,26 @@ sequenceDiagram
     
     FR-->>NAS: Accounting-Response (UDP :1813)
 ```
+## Installation & Deployment
+
+### Prerequisites
+* Docker and Docker Compose installed.
+* Ports `1812/udp` (Auth), `1813/udp` (Acct), and `80/443` (Web UI/API) available on your host.
+
+### Quick Start
+1. Clone the repository to your host machine:
+   ```bash
+   git clone https://github.com/deangoldhill/RadiusStack.git
+   cd RadiusStack
+   ```
+2. Edit `container_config.env` to set your desired passwords and token key.
+3. Bring the stack online:
+   ```bash
+   docker compose --env-file container_config.env up -d --build
+   ```
+4. Access the Web UI at `http://<your-server-ip>`.
+5. Login with the default credentials (`admin` / `admin`).
+
 ## High Availability
 # High Availability (HA) Architecture
 

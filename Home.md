@@ -241,10 +241,10 @@ sequenceDiagram
    git clone https://github.com/deangoldhill/RadiusStack.git
    cd RadiusStack
    ```
-2. Edit `container_config.env` to set your desired passwords and token key.
+2. Edit `.env` to set your desired passwords, keys and settings.
 3. Bring the stack online:
    ```bash
-   docker compose --env-file container_config.env up -d --build
+   docker compose up -d --build
    ```
 4. Access the Web UI at `http://<your-server-ip>`.
 5. Login with the default credentials (`admin` / `admin`).

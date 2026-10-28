@@ -251,11 +251,11 @@ sequenceDiagram
 
 ### Upgrade
 Make sure the upgrade.sh script in the root directory has executable permission
-< br / >
+<br/>
 ./upgrade.sh --to <desired version>
-< br / >
+<br/>
 E.G ./upgrade.sh --to 6.0.1
-< br / >
+<br/>
 
 ## High Availability
 # High Availability (HA) Architecture

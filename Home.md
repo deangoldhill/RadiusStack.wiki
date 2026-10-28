@@ -5,7 +5,7 @@ Welcome to the RadiusStack Wiki! This guide covers everything from deployment to
 ## Table of Contents
 1. [Overview](#overview)
 2. [Architecture](#architecture)
-3. [Installation & Deployment](#installation--deployment)
+3. [Installation, Deployment & Upgrade](#installation--deployment)
 4. [High Availability](#high-availability)
 5. [Features & Guides](#features--guides)
    - [Managing Users & TOTP 2FA](#managing-users--totp-2fa)
@@ -248,6 +248,11 @@ sequenceDiagram
    ```
 4. Access the Web UI at `http://<your-server-ip>`.
 5. Login with the default credentials (`admin` / `admin`).
+
+### Upgrade
+Make sure the upgrade.sh script in the root directory has executable permission
+./upgrade.sh --to <desired version>
+E.G ./upgrade.sh --to 6.0.1
 
 ## High Availability
 # High Availability (HA) Architecture

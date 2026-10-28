@@ -252,7 +252,7 @@ sequenceDiagram
 ### Upgrade
 Make sure the upgrade.sh script in the root directory has executable permission
 <br/>
-./upgrade.sh --to <desired version>
+./upgrade.sh --to [desired version]
 <br/>
 E.G ./upgrade.sh --to 6.0.1
 <br/>

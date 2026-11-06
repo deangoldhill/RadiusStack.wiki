@@ -381,8 +381,10 @@ curl -X POST http://<SECONDARY_IP>:3000/api/ha/promote \
 
 ## Features & Guides
 
-###Multi-Tenancy
-Multi-tenancy is always enabled by design, even if 
+### Multi-Tenancy
+Multi-tenancy is always enabled by design, even if it is not your intention to use it.
+The global tenant is for system wide configuration and visibility like HA, container management and debug. It is not intended to be a service tenant.
+On a fresh install, in addition to the global tenant, a default tenant is created, which is a service tenant.
 
 ### Managing Users & TOTP 2FA
 The **Users** module allows you to create users and assign profiles and usage plans. 
@@ -460,6 +462,16 @@ For advanced 802.1X enterprise network deployments (like WPA2-Enterprise), FreeR
 * **CA cert download:** to avoid the trust prompt on the client device, download and install the root CA certificate
 * **Custom certificate Upload:** You can upload your own pre-signed private key and server certificate.
 * Changes to certificates automatically trigger a safe restart of the RADIUS container to apply the new keys.
+
+### RadSec
+Radsec (RFC 6614) is a protocol that runs over TCP port 2083 with the purpose of encrypting Radius traffic using mutual TLS.
+The entire data channel between the NAS client and the Radius server is encrypted, making it safe to traverse public networks.
+RadiusStack makes Radsec very easy to setup and manage
+1. Enable Radsec on the tenant setting page and provision a CA (this is synced to the secondary HA member)
+2. Create or edit a NAS client object, enable Radsec and save the NAs client before trying to generate the certificate.
+3. Edit the NAS client again, select either a combined key & certificate (P12) or seperate files depending on the type of NAS and what it wants. Click 'generate client certificate', download the client certificate & key and the tenant CA certificate. take a note of the pricate key passphrase.
+3. Enable Radsec on the NAS client, upload the client certificate and tenant CA certificate.
+You can use the [Radsec Test Tool](https://github.com/deangoldhill/Radsec-Test-Tool) to test the radsec implimentation. The tool will act as the NAS client and the end user. 
 
 ### Database Backup & Restore
 Located in the **Settings** page. Backup is exported in JSON format with two options

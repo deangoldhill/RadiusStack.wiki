@@ -8,13 +8,15 @@ Welcome to the RadiusStack Wiki! This guide covers everything from deployment to
 3. [Installation, Deployment & Upgrade](#installation--deployment)
 4. [High Availability](#high-availability)
 5. [Features & Guides](#features--guides)
+   - [Multi-Tenancy](#multi-tenancy)
    - [Managing Users & TOTP 2FA](#managing-users--totp-2fa)
    - [MAC Authentication](#mac-authentication)
    - [Profiles & Custom Attributes](#profiles--custom-attributes)
-   - [Billing Plans](#billing-plans)
+   - [Usage Plans](#usage-plans)
    - [NAS Clients](#nas-clients)
    - [Administrators & 2FA](#administrators--2fa)
    - [Certificates (EAP/SSL)](#certificates-eapssl)
+   - [RadSec](#radsec)
    - [Database Backup & Restore](#database-backup--restore)
    - [Reporting and analyitcs](#Reporting-and-analyitcs)
    - [API schema and tester](#API-schema-and-tester)
@@ -378,6 +380,9 @@ curl -X POST http://<SECONDARY_IP>:3000/api/ha/promote \
 ```
 
 ## Features & Guides
+
+###Multi-Tenancy
+Multi-tenancy is always enabled by design, even if 
 
 ### Managing Users & TOTP 2FA
 The **Users** module allows you to create users and assign profiles and usage plans. 

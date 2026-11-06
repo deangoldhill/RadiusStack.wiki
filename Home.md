@@ -44,195 +44,62 @@ Containers can be upgraded in-place by re-running the docker compose script.
 **Application:**
 ```mermaid
 sequenceDiagram
-    autonumber
-    
-    box rgb(245, 245, 245) Administrator Environment
-        participant Admin as Admin User
-        participant UI as WebUI (Browser)
-    end
-    
-    box LightBlue Node.js Application Stack
-        participant API as API Server (TCP :3000)
-        participant Auth as JWT / Role Middleware
-        participant Audit as Audit Logger
-    end
-    
-    box rgb(255, 243, 224) Database Tier
-        participant DB as MariaDB (TCP :3306)
-    end
+    participant Admin as Administrator
+    participant UI as Web UI
+    participant API as API server
+    participant DB as MariaDB
 
-    %% ==========================================
-    %% Phase 1: Authentication & Authorization
-    %% ==========================================
-    Note over Admin, DB: Phase 1: Admin Login & Session Creation
-    
-    Admin->>UI: Enters Username & Password
-    UI->>API: POST /auth/login (HTTP JSON)
-    
-    API->>DB: SELECT * FROM admins WHERE username = ?
-    DB-->>API: Returns Password Hash & 2FA Status
-    
-    Note over API: bcrypt.compare() validates hash
-    API->>Audit: Log: "Login attempt - Password validated"
-    Audit->>DB: INSERT INTO admin_audit_log
-    
-    API-->>UI: HTTP 200: { status: 'needs_2fa_verify', token: JWT }
-    
-    Admin->>UI: Enters TOTP Code
-    UI->>API: POST /auth/verify-2fa (Token + Code)
-    Note over API: Verifies JWT & checks TOTP code against DB secret
-    
-    API->>Audit: Log: "2FA verification - TOTP validated"
-    Audit->>DB: INSERT INTO admin_audit_log
-    API-->>UI: HTTP 200: Returns persistent API_KEY
+    Admin->>UI: Sign in with password and TOTP (if enabled)
+    UI->>API: Submit login and verification
+    API->>DB: Check administrator and 2FA details
+    DB-->>API: Account and permissions
+    API-->>UI: Authenticated session / API key
 
-    %% ==========================================
-    %% Phase 2: Interacting with the UI (Read)
-    %% ==========================================
-    Note over Admin, DB: Phase 2: Loading Dashboard Data
-    
-    Admin->>UI: Clicks "Users" tab
-    UI->>API: GET /api/users <br/>Header: X-API-Key
-    
-    API->>Auth: requireApiAuth('users', 'read-only')
-    Auth->>DB: SELECT permissions FROM admins WHERE api_key = ?
-    DB-->>Auth: Returns { users: 'read-write' }
-    Note over Auth: Permission granted. Request proceeds.
-    
-    API->>DB: SELECT * FROM radcheck, radusergroup, etc.
-    DB-->>API: Returns raw RADIUS tables
-    Note over API: Formats SQL data into clean JSON arrays
-    API-->>UI: HTTP 200: [User List JSON]
-    UI-->>Admin: Renders Data Table
+    Admin->>UI: View users
+    UI->>API: Request user list
+    API->>DB: Check read permission and load users
+    DB-->>API: Users
+    API-->>UI: User list
 
-    %% ==========================================
-    %% Phase 3: Making System Changes (Write)
-    %% ==========================================
-    Note over Admin, DB: Phase 3: Admin Modifies a Record
-    
-    Admin->>UI: Edits user & clicks "Save"
-    UI->>API: PUT /api/users/:username (HTTP JSON) <br/>Header: X-API-Key
-    
-    API->>Auth: requireApiAuth('users', 'read-write')
-    Auth->>DB: Verify API Key & 'read-write' permission
-    DB-->>Auth: Permission Verified
-    
-    API->>DB: BEGIN TRANSACTION
-    API->>DB: UPDATE radcheck SET value = ? WHERE username = ?
-    API->>DB: UPDATE radreply SET value = ? WHERE username = ?
-    API->>DB: COMMIT TRANSACTION
-    
-    API->>Audit: Log: "Updated user [username]"
-    Audit->>DB: INSERT INTO admin_audit_log (origin: 'webui', action: 'Update')
-    
-    API-->>UI: HTTP 200 OK (Success)
-    UI-->>Admin: Shows "Saved Successfully" Toast
+    Admin->>UI: Edit and save a user
+    UI->>API: Submit changes
+    API->>DB: Check write permission, save changes and audit action
+    DB-->>API: Result
+    API-->>UI: Success or error
 ```
 **RADIUS:**
 ```mermaid
 sequenceDiagram
-    autonumber
-    
-    box rgb(245, 245, 245) Network Edge
-        participant Client as Client Device (Phone/PC)
-        participant NAS as NAS (Wi-Fi AP/Router/VPN)
-    end
-    
-    box LightGreen RADIUS Core (rlm_sql)
-        participant FR as FreeRADIUS (UDP :1812/1813)
+    participant Device as Client device
+    participant NAS as Network device (NAS)
+    participant RADIUS as FreeRADIUS
+    participant DB as MariaDB
+
+    Device->>NAS: Connect to Wi-Fi, VPN or network
+    NAS->>RADIUS: Authentication request (UDP 1812)
+    RADIUS->>DB: Load credentials, profile, NAS rules and usage plan
+    DB-->>RADIUS: Checks and network policies
+    RADIUS->>DB: Record authentication outcome
+    alt All checks pass
+        RADIUS-->>NAS: Accept with network policies
+        NAS-->>Device: Grant access
+    else A check fails
+        RADIUS-->>NAS: Reject
+        NAS-->>Device: Deny access
     end
 
-    box rgb(255, 243, 224) Database Tier
-        participant DB as MariaDB (TCP :3306)
+    opt Session is established
+        NAS->>RADIUS: Accounting start (UDP 1813)
+        RADIUS->>DB: Open session record
+        loop During the session
+            NAS->>RADIUS: Usage update (UDP 1813)
+            RADIUS->>DB: Update session usage
+        end
+        NAS->>RADIUS: Accounting stop (UDP 1813)
+        RADIUS->>DB: Close session record
     end
-
-    %% ==========================================
-    %% Phase 1: Authentication & Authorization
-    %% ==========================================
-    Note over Client, DB: Phase 1: Access Request (Authentication)
-    
-    Client->>NAS: Attempts connection (SSID/VPN)
-    NAS->>FR: Access-Request (UDP :1812)<br/>User-Name, User-Password, NAS-IP-Address
-    
-    Note over FR: rlm_sql module triggers "authorize" query
-    FR->>DB: SELECT id, username, attribute, value, op FROM radcheck WHERE username = ?
-    DB-->>FR: Returns Cleartext-Password, Profile DB attributes
-    
-    Note over FR: FreeRADIUS verifies core credentials internally
-    
-    %% NAS Restriction Logic
-    alt NAS Restriction Enabled (Profile Level)
-        FR->>DB: SELECT attribute FROM radgroupcheck WHERE groupname = ?
-        DB-->>FR: Returns allowed NAS-IP-Address values
-        Note over FR: Validates incoming NAS-IP against DB list.<br/>If ANY one of the NAS-IP-Addresses match = ACCEPT.<br/>If none match = REJECT.
-    end
-
-    %% Usage Plan Enforcement
-    alt Usage Plan Enforcement (User Level)
-        FR->>DB: SUM(acctinputoctets + acctoutputoctets) FROM radacct
-        DB-->>FR: Returns current usage & plan quotas
-        Note over FR: Compares total usage/time against assigned Plan limits.<br/>If Usage > Plan Limit = REJECT.
-    end
-    
-    %% Policy Retrieval & Logging
-    FR->>DB: SELECT attribute, value, op FROM radreply / radgroupreply
-    DB-->>FR: Returns Network Policies (e.g., Framed-IP, WISPr-Bandwidth)
-    
-    FR->>DB: INSERT INTO radpostauth (username, pass, reply, authdate)
-    DB-->>FR: Logs Authentication Attempt (Success or Failure)
-    
-    %% Accept/Reject Decision
-    alt All Checks Pass
-        FR-->>NAS: Access-Accept (UDP :1812)<br/>Includes injected Network Policies
-        NAS-->>Client: Grants Network Access
-    else Credentials, NAS, or Plan limits failed
-        FR-->>NAS: Access-Reject (UDP :1812)
-        NAS-->>Client: Denies Network Access
-    end
-
-    %% ==========================================
-    %% Phase 2: Accounting (Session Start)
-    %% ==========================================
-    Note over Client, DB: Phase 2: Accounting Start (Tracking begins)
-    
-    NAS->>FR: Accounting-Request (UDP :1813)<br/>Acct-Status-Type = Start, Acct-Session-Id
-    
-    Note over FR: rlm_sql module triggers "accounting start"
-    FR->>DB: INSERT INTO radacct (radacctid, username, nasipaddress, <br/>acctstarttime, acctsessionid, framedipaddress...)
-    DB-->>FR: Returns Success (Insert ID)
-    
-    FR-->>NAS: Accounting-Response (UDP :1813)
-
-    %% ==========================================
-    %% Phase 3: Accounting (Interim Updates)
-    %% ==========================================
-    Note over Client, DB: Phase 3: Interim Updates (Live bandwidth tracking)
-    
-    Client->>NAS: Streams video, downloads files...
-    
-    loop Every 5-10 minutes (NAS Configured)
-        NAS->>FR: Accounting-Request (UDP :1813)<br/>Acct-Status-Type = Interim-Update<br/>Acct-Input-Octets, Acct-Output-Octets
-        
-        FR->>DB: UPDATE radacct SET acctupdatetime = NOW(), <br/>acctsessiontime = ?, acctinputoctets = ?, acctoutputoctets = ? <br/>WHERE acctsessionid = ?
-        DB-->>FR: Returns Success
-        
-        FR-->>NAS: Accounting-Response (UDP :1813)
-    end
-
-    %% ==========================================
-    %% Phase 4: Accounting (Session End)
-    %% ==========================================
-    Note over Client, DB: Phase 4: Accounting Stop (Session terminates)
-    
-    Client->>NAS: Disconnects / Roams away
-    
-    NAS->>FR: Accounting-Request (UDP :1813)<br/>Acct-Status-Type = Stop<br/>Acct-Terminate-Cause
-    
-    FR->>DB: UPDATE radacct SET acctstoptime = NOW(), <br/>acctsessiontime = ?, acctinputoctets = ?, acctoutputoctets = ? <br/>WHERE acctsessionid = ?
-    DB-->>FR: Returns Success
-    
-    FR-->>NAS: Accounting-Response (UDP :1813)
 ```
+
 ## Installation & Deployment
 
 ### Prerequisites
@@ -295,55 +162,28 @@ The sequence diagram below illustrates how both Admin changes and Network activi
 
 ```mermaid
 sequenceDiagram
-    autonumber
-    
-    box LightBlue Primary Node (Active)
-        participant UI as WebUI / Admin API
-        participant FR as FreeRADIUS
-        participant DB1 as MariaDB (Primary)
-        participant Sync as HA Sync Engine
-    end
-    
-    box rgb(243, 229, 245) Transit Network
-        participant LAN as HTTP / HTTPS
-    end
-    
-    box LightGreen Secondary Node (Standby)
-        participant API as API Receiver
-        participant DB2 as MariaDB (Secondary)
-    end
+    participant Admin as Admin / Web UI
+    participant RADIUS as FreeRADIUS
+    participant PDB as Primary database
+    participant Sync as Primary HA sync engine
+    participant Secondary as Secondary API / database
 
-    %% Phase 1A: WebUI / API Writes (Interceptor)
-    Note over UI, DB1: Scenario A: Admin changes user via WebUI
-    UI->>DB1: Pool Query (e.g. UPDATE radcheck)
-    DB1-->>Sync: MySQL Pool Interceptor catches WRITE query
-    Sync->>DB1: Parses SQL & parks in local ha_queue
+    Admin->>PDB: Save configuration or user changes
+    Note over PDB,Sync: API writes are captured for sync
+    RADIUS->>PDB: Write authentication and accounting records
+    Sync->>PDB: Poll new RADIUS records
+    Sync->>PDB: Queue both kinds of changes locally
 
-    %% Phase 1B: FreeRADIUS Writes (Cursor)
-    Note over FR, DB1: Scenario B: NAS updates session data
-    FR->>DB1: Writes AAA Record natively
-    Sync->>DB1: Poller detects new IDs / timestamps
-    DB1-->>Sync: Returns unmatched rows
-    Sync->>DB1: Converts to SQL & parks in local ha_queue
-    
-    %% Phase 2: Transit (Unified)
-    Note over Sync, LAN: Unified HA Pipeline
-    Sync->>Sync: processHaQueue() reads batch of rows
-    Sync->>LAN: POST /api/sync/execute (JSON Payload)
-    
-    %% Phase 3: Validation & Execution
-    LAN->>API: Delivers Payload (Authorized via HA_API_TOKEN)
-    API->>DB2: SET auto_increment_increment = 1 (Bypass Offset)
-    API->>DB2: Executes identical SQL statement
-    DB2-->>API: Returns Success (Row Inserted)
-    
-    %% Phase 4: Feedback
-    API-->>LAN: HTTP 200 OK
-    LAN-->>Sync: Forwards 200 OK
-    Sync->>DB1: Deletes row from ha_queue
+    loop While queued changes remain
+        Sync->>Secondary: Send queued changes over HTTP(S) with HA token
+        Secondary->>Secondary: Apply changes to secondary database
+        Secondary-->>Sync: Confirm success
+        Sync->>PDB: Remove confirmed changes from queue
+    end
 ```
 
 ---
+
 
 ## Configuration & Environment Variables
 

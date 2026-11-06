@@ -17,6 +17,8 @@ Welcome to the RadiusStack Wiki! This guide covers everything from deployment to
    - [Administrators & 2FA](#administrators--2fa)
    - [Certificates (EAP/SSL)](#certificates-eapssl)
    - [RadSec](#radsec)
+   - [Downstream-proxy](#downstream-proxy)
+   - [Log Forwarding](#log-forwarding)
    - [Database Backup & Restore](#database-backup--restore)
    - [Reporting and analyitcs](#Reporting-and-analyitcs)
    - [API schema and tester](#API-schema-and-tester)
@@ -258,13 +260,21 @@ Make sure the upgrade.sh script in the root directory has executable permission
 <br/>
 E.G ./upgrade.sh --to 6.0.1
 <br/>
+The upgrade script produces a very detailed debug log and creates a backup in the 'upgrade-backups' folder. If the upgrade fails it will attempt to restore the pre-upgrade instance but will not start it, you must do that manaully. in some cases it may be nessesary to manually restore from the automated backup.
+If you experiance an upgrade failure, please raise a ticket.
 
 ## High Availability
 # High Availability (HA) Architecture
 
-RadiusStack features a built-in, application-layer High Availability (HA) sync engine. Instead of relying on complex third-party database replication (like Galera or MySQL Master-Slave), RadiusStack natively handles its own state synchronization over standard HTTP/REST APIs.
+RadiusStack features a built-in, application-layer High Availability (HA) sync engine. Instead of relying on complex third-party database replication), RadiusStack natively handles its own state synchronization over standard HTTP/REST APIs.
 
 This allows you to deploy a **Primary Node** (Active) and a **Secondary Node** (Standby) across different physical locations, subnets, or data centers without exposing direct database ports (3306) across the WAN.
+The secondary node webui is read-only. You can promote it on the settings page but you should only do this when absolutely nessesary to avoid conflicts.
+The secondary node can process radius requests and will sync logs and accounting to the primary.
+HA controls in the settings page are as follows:
+Perform full sync - this will sync the entire system including settings and logs. You can use this completely rebuild the secondary node from a fresh install or migrate from a standalone to HA setup, or to resync after recovering from a communication failure.
+Pause sync - This may be useful during upgrades or solving a data conflict.
+Reconsile log data - in the event that log/accounting data has been intentially removed from the primary but still exists on the secondary, for example log purging, clearing sessions etc. during a sync communication outage, the normal sync function or full sync action would not delete the data from the secondary. This action will remove all log data from the secondary and sync from the primary to get it back in sync. You must pause sync to perform this action. 
 
 ---
 
@@ -472,6 +482,17 @@ RadiusStack makes Radsec very easy to setup and manage
 3. Edit the NAS client again, select either a combined key & certificate (P12) or seperate files depending on the type of NAS and what it wants. Click 'generate client certificate', download the client certificate & key and the tenant CA certificate. take a note of the pricate key passphrase.
 3. Enable Radsec on the NAS client, upload the client certificate and tenant CA certificate.
 You can use the [Radsec Test Tool](https://github.com/deangoldhill/Radsec-Test-Tool) to test the radsec implimentation. The tool will act as the NAS client and the end user. 
+
+### Downstream-proxy
+Downstream proxy is a feature to proxy requests to a downstream Radius server. Useful for shared service providers, identity providers or long term data storage.
+You can select to proxy authentication, accounting or both.
+You can enforce proxy either in the NAS client which will proxy every request sent from that NAS, or in a profile which will apply to users or MAC auth devices assigned to that profile.
+You can select Duplicate, which will process the request locally and proxy the request, with a further option of 'Validate Downstream Response' in which case the request must be accepted by the local server and the downstream Radius in order to return an accept response to the NAS.
+Or you can select proxy only, which will log the request locally but will honour the response from the downstream Radius server only. It will not process the request locally.
+First define downstream radius server objects in the downstream Radius tab.
+Enable proxy either in a NAS or profile. 
+in the event of a conflict, the setting in the profile will take presidence.
+
 
 ### Database Backup & Restore
 Located in the **Settings** page. Backup is exported in JSON format with two options

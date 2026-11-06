@@ -392,8 +392,8 @@ curl -X POST http://<SECONDARY_IP>:3000/api/ha/promote \
 ## Features & Guides
 
 ### Multi-Tenancy
-Multi-tenancy is always enabled by design, even if it is not your intention to use it.
-The global tenant is for system wide configuration and visibility like HA, container management and debug. It is not intended to be a service tenant.
+Multi-tenancy is always enabled by design, even if it is not your intention to use it.<br/>
+The global tenant is for system wide configuration and visibility like HA, container management and debug. It is not intended to be a service tenant.<br/>
 On a fresh install, in addition to the global tenant, a default tenant is created, which is a service tenant.
 
 ### Managing Users & TOTP 2FA
@@ -453,17 +453,16 @@ Usage plans enforce strict data and or time limits on user sessions.
 * Manually reset usage cycle in the users page.
 
 ### NAS Clients
-The **NAS** (Network Access Server) module defines which network devices are permitted to query RadiusStack.
+The **NAS** (Network Access Server) module defines which network devices are permitted to send Radius requests to RadiusStack.
 * Add switches, firewalls, or Wi-Fi access points by IP address.
 * Set a strong, shared `Secret` key which must be mirrored on the client device. 
-* FreeRadius service must be restarted when adding/modifying NAS clients, via them settings page. 
+* The FreeRadius service will be automatically restarted whenever a NAS device is added or edited, this is nessesary for the changes to take effect. 
 
 ### Administrators & 2FA
 The **Admins** tab manages who has access to the RadiusStack Web UI and REST API.
 * **Granular Permissions:** Restrict admins to specific modules (e.g., allow an admin to manage Users, but not profiles and Settings) Grant read-only or read-write permission.
-* **2FA Enforcement:** You can toggle 2FA on a per-admin basis. Alternatively, navigate to **Settings** and check `Enforce 2FA for all Administrators` to mandate security globally. When an admin with 2FA enabled logs in for the first time, they will be forced to register 2FA.
+* **2FA Enforcement:** You can toggle 2FA on a per-admin basis. Alternatively, navigate to **Settings** and check `Enforce 2FA for all Administrators` to mandate MFA per tenant. When an admin with 2FA enabled logs in for the first time, they will be forced to register 2FA.
 * **API Keys:** Every admin has a unique `X-API-Key` that can be regenerated at any time for programmatic access.
-*Note - when an API key is regenerated, the webui session will be terminated because the webui uses the API key to communicate with the backend API.
 
 ### Certificates (EAP/SSL)
 For advanced 802.1X enterprise network deployments (like WPA2-Enterprise), FreeRADIUS requires TLS certificates.
@@ -471,7 +470,7 @@ For advanced 802.1X enterprise network deployments (like WPA2-Enterprise), FreeR
 * **Auto-Generate:** Navigate to the **Settings** tab and fill out the form to have the backend automatically generate a self-signed root CA and Server certificate.
 * **CA cert download:** to avoid the trust prompt on the client device, download and install the root CA certificate
 * **Custom certificate Upload:** You can upload your own pre-signed private key and server certificate.
-* Changes to certificates automatically trigger a safe restart of the RADIUS container to apply the new keys.
+* Changes to certificates will automatically restart the FreeRadius service to apply the new keys.
 
 ### RadSec
 Radsec (RFC 6614) is a protocol that runs over TCP port 2083 with the purpose of encrypting Radius traffic using mutual TLS.
@@ -484,15 +483,19 @@ RadiusStack makes Radsec very easy to setup and manage
 You can use the [Radsec Test Tool](https://github.com/deangoldhill/Radsec-Test-Tool) to test the radsec implimentation. The tool will act as the NAS client and the end user. 
 
 ### Downstream-proxy
-Downstream proxy is a feature to proxy requests to a downstream Radius server. Useful for shared service providers, identity providers or long term data storage.
-You can select to proxy authentication, accounting or both.
-You can enforce proxy either in the NAS client which will proxy every request sent from that NAS, or in a profile which will apply to users or MAC auth devices assigned to that profile.
-You can select Duplicate, which will process the request locally and proxy the request, with a further option of 'Validate Downstream Response' in which case the request must be accepted by the local server and the downstream Radius in order to return an accept response to the NAS.
-Or you can select proxy only, which will log the request locally but will honour the response from the downstream Radius server only. It will not process the request locally.
-First define downstream radius server objects in the downstream Radius tab.
-Enable proxy either in a NAS or profile. 
+Downstream proxy is a feature to proxy requests to a downstream Radius server. Useful for shared service providers, identity providers or long term data storage.<br/>
+You can select to proxy authentication, accounting or both.<br/>
+You can enforce proxy either in the NAS client which will proxy every request sent from that NAS, or in a profile which will apply to users or MAC auth devices assigned to that profile.<br/>
+You can select Duplicate, which will process the request locally and proxy the request, with a further option of 'Validate Downstream Response' in which case the request must be accepted by the local server and the downstream Radius in order to return an accept response to the NAS.<br/>
+Or you can select proxy only, which will log the request locally but will honour the response from the downstream Radius server only. It will not process the request locally.<br/>
+First define downstream radius server objects in the downstream Radius tab.<br/>
+Enable proxy either in a NAS or profile. <br/>
 in the event of a conflict, the setting in the profile will take presidence.
 
+### Log Forwarding
+Log forwarding can be configured in the global tenant to forward authlogs and audit logs to a syslog server or SIEM.<br/>
+Enable the feature, specify the destination IP address or hostname and select the desired format.<br/>
+This will apply to all tenants.
 
 ### Database Backup & Restore
 Located in the **Settings** page. Backup is exported in JSON format with two options

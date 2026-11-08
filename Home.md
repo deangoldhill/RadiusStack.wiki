@@ -112,7 +112,7 @@ sequenceDiagram
    git clone https://github.com/deangoldhill/RadiusStack.git
    cd RadiusStack
    ```
-2. Edit `.env` to set your desired passwords, keys and settings.
+2. Optionally use the interactive 'setup_env.sh' script to set vairables or rename '.env.example' to '.env' and edit it to set your desired passwords, keys and settings.
 3. Bring the stack online:
    ```bash
    docker compose up -d --build

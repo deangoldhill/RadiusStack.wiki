@@ -12,6 +12,7 @@ Welcome to the RadiusStack Wiki! This guide covers everything from deployment to
    - [Managing Users & TOTP 2FA](#managing-users--totp-2fa)
    - [MAC Authentication](#mac-authentication)
    - [Profiles & Custom Attributes](#profiles--custom-attributes)
+   - [COA & POD](#COA--POD)
    - [Usage Plans](#usage-plans)
    - [NAS Clients](#nas-clients)
    - [Administrators & 2FA](#administrators--2fa)
@@ -283,6 +284,15 @@ Profiles act as permission groups for your users. Instead of configuring attribu
 * **Reply Attributes:** You can inject any standard FreeRADIUS dictionary attribute (e.g., `Filter-Id`, `acct-interim-interval, Vendor-Specific`). Select form a list of commonly used attributes or add additional attributes to the list via the settings page.
 * **NAS Restrictions:** You can optionally lock a profile so its users can only authenticate from a list of specific NAS IP addresses.
 *In a standard radius deployment, only 1 NAS-IP-Address check attribute can be specified. But RadiusStack uses a custom ULANG policy that allows multiple IP addresses to be listed in the profile, a match of any one will be accepted.
+
+### COA & POD
+Change of Authorisation (CoA) and Packet of Disconnect (PoD) are special packets sent by the Radius server on UDP port 3799 to the NAS to disconnect or modify access permission for active sessions.
+If a user's setttings are changed like VLAN assignment or exceeds usage limits, changes will only apply on the next session which in some cases may be a very long time. These packets tell the NAS to update the session (CoA) or force a reconnect (PoD) to make these changes apply imideately.
+RadiusStack supports the following methods:
+Enable automatic PoD upon usage depletion in a usage plan - this will send a PoD packet when a user exceeds their limits.
+On-demand CoA or PoD from the active sessions page.
+Support for these packets vairy by NAS device type and vendor. Most vendors align to RFC 5176 but some may not.
+Some vendors may require certain attributes to be sent. This can be configured in the NAS object under 'Advanced: CoA / PoD packet attributes'
 
 
 ### Usage Plans
